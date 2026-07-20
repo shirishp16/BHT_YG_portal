@@ -1,0 +1,16 @@
+# Secrets — never commit
+.env
+client_secret_*.json
+volunteer-portal-*.json
+*service*account*.json
+
+# Local database
+events.db
+
+# Python
+venv/
+__pycache__/
+*.pyc
+
+# OS
+.DS_Store

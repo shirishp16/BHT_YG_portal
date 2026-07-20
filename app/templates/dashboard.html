@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Hours — BHT Volunteer Hours</title>
+  <link rel="icon" href="/static/bht_logo.jpg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Karla:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/styles.css?v={{ static_version }}">
+</head>
+<body class="dash-body">
+  {% include "_header.html" %}
+
+  <main class="dash-main">
+    <p class="dash-greeting" id="greeting">Welcome{% if display_name %}, {{ display_name.split(' ')[0] }}{% endif %}</p>
+
+    {% if account_type == 'parent' %}
+    <div class="events-top">
+      <h2 class="events-heading parent-heading">Linked children</h2>
+    </div>
+    <form id="add-child-form" class="add-child-form">
+      <input type="email" id="child-email" required maxlength="254"
+             placeholder="Add a child by email (the one they check in with)">
+      <button type="submit" class="verify-btn" id="add-child-btn">+ Add a child</button>
+    </form>
+    <p class="action-error" id="parent-error" role="alert" hidden></p>
+    <div id="children-loading" class="dash-loading">Loading your children's hours…</div>
+    <ul id="child-cards" class="event-cards"></ul>
+    <div id="no-children" class="dash-empty" hidden>
+      <h2>No children linked yet</h2>
+      <p>Add your child's email above — the same Google address they check in with at events.</p>
+    </div>
+    {% else %}
+    <div id="loading" class="dash-loading">Loading your hours…</div>
+
+    <div id="error" class="dash-error" hidden></div>
+
+    <div id="empty" class="dash-empty" hidden>
+      <h2>No volunteer records found</h2>
+      <p>We couldn't find any check-ins for <strong>{{ email }}</strong>.<br>
+      Contact the temple admin if this seems wrong.</p>
+    </div>
+
+    <section id="results" hidden>
+      <div class="seal-stat" role="img" aria-labelledby="total-label total-hours">
+        <div class="seal-inner">
+          <span class="seal-number" id="total-hours"></span>
+          <span class="seal-label" id="total-label">total hours</span>
+        </div>
+      </div>
+
+      <h2 class="events-heading">Events attended</h2>
+      <ul class="event-list" id="event-list"></ul>
+
+      <div class="verify-cta">
+        <button type="button" class="verify-btn" id="verify-open">Email me a verification</button>
+        <p class="verify-hint">Sends a summary of your hours to your inbox — forward it wherever you need proof.</p>
+      </div>
+    </section>
+    {% endif %}
+  </main>
+
+  {% if account_type != 'parent' %}
+  <dialog id="verify-dialog" class="verify-dialog">
+    <form id="verify-form" method="dialog">
+      <h2 class="verify-title">Verification email</h2>
+      <p class="verify-text">We'll send a summary of your hours to <strong>{{ email }}</strong>. Confirm your name as it should appear:</p>
+      <label class="verify-label" for="first-name">First name
+        <input type="text" id="first-name" name="first_name" required maxlength="100" autocomplete="given-name">
+      </label>
+      <label class="verify-label" for="last-name">Last name
+        <input type="text" id="last-name" name="last_name" required maxlength="100" autocomplete="family-name">
+      </label>
+      <p class="verify-status" id="verify-status" role="status" hidden></p>
+      <div class="verify-actions">
+        <button type="button" class="verify-cancel" id="verify-cancel">Cancel</button>
+        <button type="submit" class="verify-btn" id="verify-send">Send email</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script>
+    function formatHours(h) {
+      return Number.isInteger(h) ? String(h) : h.toFixed(1).replace(/\.0$/, "");
+    }
+
+    async function load() {
+      const loading = document.getElementById("loading");
+      const errorEl = document.getElementById("error");
+      try {
+        const res = await fetch("/dashboard-data");
+        if (res.status === 401) { window.location.href = "/login"; return; }
+        const data = await res.json();
+        loading.hidden = true;
+        if (!res.ok) {
+          errorEl.textContent = data.error || "Something went wrong loading your hours. Refresh to try again.";
+          errorEl.hidden = false;
+          return;
+        }
+        if (data.record_count === 0) {
+          document.getElementById("empty").hidden = false;
+          return;
+        }
+        document.getElementById("total-hours").textContent = formatHours(data.total_hours);
+        const list = document.getElementById("event-list");
+        for (const ev of data.events) {
+          const li = document.createElement("li");
+          li.className = "event-row";
+
+          const info = document.createElement("div");
+          info.className = "event-info";
+          const name = document.createElement("span");
+          name.className = "event-name";
+          name.textContent = ev.event;
+          info.appendChild(name);
+          if (ev.dates.length) {
+            const dates = document.createElement("span");
+            dates.className = "event-dates";
+            dates.textContent = ev.dates.join(" · ");
+            info.appendChild(dates);
+          }
+
+          const hours = document.createElement("span");
+          hours.className = "event-hours";
+          hours.textContent = formatHours(ev.hours) + (ev.hours === 1 ? " hr" : " hrs");
+
+          li.appendChild(info);
+          li.appendChild(hours);
+          list.appendChild(li);
+        }
+        document.getElementById("results").hidden = false;
+        setupVerification(data.name || "");
+      } catch (e) {
+        loading.hidden = true;
+        errorEl.textContent = "Something went wrong loading your hours. Refresh to try again.";
+        errorEl.hidden = false;
+      }
+    }
+
+    function setupVerification(sheetName) {
+      const dialog = document.getElementById("verify-dialog");
+      const form = document.getElementById("verify-form");
+      const sendBtn = document.getElementById("verify-send");
+      const status = document.getElementById("verify-status");
+      const firstInput = document.getElementById("first-name");
+      const lastInput = document.getElementById("last-name");
+
+      const parts = sheetName.trim().split(/\s+/);
+      firstInput.value = parts[0] || "";
+      lastInput.value = parts.slice(1).join(" ");
+
+      document.getElementById("verify-open").addEventListener("click", () => {
+        status.hidden = true;
+        sendBtn.disabled = false;
+        sendBtn.textContent = "Send email";
+        dialog.showModal();
+      });
+      document.getElementById("verify-cancel").addEventListener("click", () => dialog.close());
+
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        sendBtn.disabled = true;
+        sendBtn.textContent = "Sending…";
+        status.hidden = true;
+        try {
+          const res = await fetch("/request-verification-email", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              first_name: firstInput.value.trim(),
+              last_name: lastInput.value.trim(),
+            }),
+          });
+          const data = await res.json();
+          if (res.ok) {
+            status.textContent = "Sent to " + data.sent_to + " — check your inbox.";
+            status.className = "verify-status is-success";
+            sendBtn.textContent = "Sent";
+          } else {
+            status.textContent = data.error || "Couldn't send the email. Please try again.";
+            status.className = "verify-status is-error";
+            sendBtn.disabled = false;
+            sendBtn.textContent = "Send email";
+          }
+        } catch (err) {
+          status.textContent = "Couldn't send the email. Please try again.";
+          status.className = "verify-status is-error";
+          sendBtn.disabled = false;
+          sendBtn.textContent = "Send email";
+        }
+        status.hidden = false;
+      });
+    }
+
+    load();
+  </script>
+  {% else %}
+  <script>
+    const parentError = document.getElementById("parent-error");
+
+    function el(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    }
+
+    function formatHours(h) {
+      return Number.isInteger(h) ? String(h) : h.toFixed(1).replace(/\.0$/, "");
+    }
+
+    function childCard(child) {
+      const li = el("li", "event-card");
+
+      const head = el("div", "event-card-head");
+      const title = el("span", "event-card-name", child.name || child.email);
+      const badge = el("span", "spots-badge",
+                       formatHours(child.total_hours) + " total hrs");
+      head.appendChild(title);
+      head.appendChild(badge);
+      li.appendChild(head);
+      li.appendChild(el("p", "event-card-meta", child.email));
+
+      const roster = el("div", "roster");
+
+      const hoursGroup = el("div", "roster-group");
+      hoursGroup.appendChild(el("h3", "roster-heading", "Hours by event"));
+      if (child.events.length) {
+        const list = el("ul", "roster-list");
+        for (const ev of child.events) {
+          const row = el("li", "roster-row");
+          row.appendChild(el("span", "", ev.event));
+          row.appendChild(el("span", "event-hours", formatHours(ev.hours) + " hrs"));
+          list.appendChild(row);
+        }
+        hoursGroup.appendChild(list);
+      } else {
+        hoursGroup.appendChild(el("p", "roster-empty", "No hours recorded yet"));
+      }
+      roster.appendChild(hoursGroup);
+
+      const upGroup = el("div", "roster-group");
+      upGroup.appendChild(el("h3", "roster-heading", "Upcoming signups"));
+      if (child.upcoming.length) {
+        const list = el("ul", "roster-list");
+        for (const u of child.upcoming) {
+          const when = u.pretty_date + (u.pretty_time ? " · " + u.pretty_time : "");
+          const row = el("li", "roster-row");
+          let tag = "";
+          if (u.status === "waitlist") tag = " (waitlist)";
+          else if (u.role === "lead") tag = " (lead)";
+          const info = el("span", "", u.name + tag);
+          row.appendChild(info);
+          row.appendChild(el("span", "event-dates", when));
+          list.appendChild(row);
+        }
+        upGroup.appendChild(list);
+      } else {
+        upGroup.appendChild(el("p", "roster-empty", "No upcoming signups"));
+      }
+      roster.appendChild(upGroup);
+      li.appendChild(roster);
+
+      const actions = el("div", "event-card-actions");
+      const removeBtn = el("button", "remove-btn", "Remove");
+      removeBtn.type = "button";
+      removeBtn.addEventListener("click", async () => {
+        removeBtn.disabled = true;
+        const res = await fetch("/children/remove", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: child.email }),
+        });
+        if (res.ok) { location.reload(); return; }
+        const data = await res.json().catch(() => ({}));
+        parentError.textContent = data.error || "Couldn't remove that child.";
+        parentError.hidden = false;
+        removeBtn.disabled = false;
+      });
+      actions.appendChild(removeBtn);
+      li.appendChild(actions);
+
+      return li;
+    }
+
+    async function loadChildren() {
+      const loading = document.getElementById("children-loading");
+      try {
+        const res = await fetch("/children-data");
+        if (res.status === 401) { window.location.href = "/login"; return; }
+        const data = await res.json();
+        loading.hidden = true;
+        if (!res.ok) throw new Error(data.error);
+        const cards = document.getElementById("child-cards");
+        if (!data.children.length) {
+          document.getElementById("no-children").hidden = false;
+          return;
+        }
+        for (const child of data.children) cards.appendChild(childCard(child));
+      } catch (e) {
+        loading.hidden = true;
+        parentError.textContent = e.message || "Couldn't load your children's hours. Refresh to try again.";
+        parentError.hidden = false;
+      }
+    }
+
+    document.getElementById("add-child-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("add-child-btn");
+      const input = document.getElementById("child-email");
+      btn.disabled = true;
+      btn.textContent = "Adding…";
+      parentError.hidden = true;
+      const res = await fetch("/children", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: input.value.trim() }),
+      });
+      if (res.ok) { location.reload(); return; }
+      const data = await res.json().catch(() => ({}));
+      parentError.textContent = data.error || "Couldn't add that child. Please try again.";
+      parentError.hidden = false;
+      btn.disabled = false;
+      btn.textContent = "+ Add a child";
+    });
+
+    loadChildren();
+  </script>
+  {% endif %}
+</body>
+</html>

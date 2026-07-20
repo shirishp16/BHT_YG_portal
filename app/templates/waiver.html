@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Volunteer Waiver — BHT Volunteer Hours</title>
+  <link rel="icon" href="/static/bht_logo.jpg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Karla:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/styles.css?v={{ static_version }}">
+</head>
+<body class="login-body">
+  <main class="login-card waiver-card">
+    <img src="/static/bht_logo.jpg" alt="Bharatiya Hindu Temple seal" class="login-logo waiver-logo">
+    <h1 class="login-title">Volunteer Waiver</h1>
+    <p class="login-subtitle">Signed once a year</p>
+
+    <div class="waiver-text">
+      <p><em>[Placeholder — the official BHT Youth Group volunteer waiver text will be added here. It will cover participation terms, liability, photo release, and emergency contact consent for temple volunteer activities.]</em></p>
+    </div>
+
+    <form id="waiver-form" class="waiver-form">
+      <label class="verify-label" for="waiver-signature">Digital signature (type your full legal name)
+        <input type="text" id="waiver-signature" required minlength="2" maxlength="200" autocomplete="name">
+      </label>
+      <label class="verify-label" for="waiver-date">Date
+        <input type="date" id="waiver-date" required value="{{ today }}">
+      </label>
+      <p class="waiver-signing-as">Signing as <strong>{{ email }}</strong></p>
+      <p class="verify-status is-error" id="waiver-error" role="alert" hidden></p>
+      <button type="submit" class="verify-btn waiver-submit" id="waiver-submit">Agree &amp; sign</button>
+    </form>
+
+    <p class="login-note">You'll be asked to re-sign this waiver once a year.</p>
+  </main>
+
+  <script>
+    document.getElementById("waiver-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("waiver-submit");
+      const errEl = document.getElementById("waiver-error");
+      btn.disabled = true;
+      btn.textContent = "Signing…";
+      errEl.hidden = true;
+      try {
+        const res = await fetch("/waiver", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            signature: document.getElementById("waiver-signature").value.trim(),
+            signed_date: document.getElementById("waiver-date").value,
+          }),
+        });
+        if (res.ok) { window.location.href = "/dashboard"; return; }
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error);
+      } catch (err) {
+        errEl.textContent = err.message || "Couldn't save your signature. Please try again.";
+        errEl.hidden = false;
+        btn.disabled = false;
+        btn.textContent = "Agree & sign";
+      }
+    });
+  </script>
+</body>
+</html>

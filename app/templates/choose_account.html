@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Account type — BHT Volunteer Hours</title>
+  <link rel="icon" href="/static/bht_logo.jpg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Karla:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/styles.css?v={{ static_version }}">
+</head>
+<body class="login-body">
+  <main class="login-card choose-card">
+    <img src="/static/bht_logo.jpg" alt="Bharatiya Hindu Temple seal" class="login-logo">
+    <h1 class="login-title">How are you using the portal?</h1>
+    <p class="login-subtitle">Signed in as {{ email }}</p>
+
+    <p class="action-error" id="choose-error" role="alert" hidden></p>
+
+    <button type="button" class="choice-btn" data-type="volunteer">
+      <span class="choice-name">Volunteer{% if current == 'volunteer' %} <span class="admin-tag">current</span>{% endif %}</span>
+      <span class="choice-desc">I volunteer at events and track my hours</span>
+    </button>
+    <button type="button" class="choice-btn" data-type="parent">
+      <span class="choice-name">Parent{% if current == 'parent' %} <span class="admin-tag">current</span>{% endif %}</span>
+      <span class="choice-desc">I follow my children's volunteering</span>
+    </button>
+
+    <p class="login-note">You can switch any time from the header.</p>
+  </main>
+
+  <script>
+    document.querySelectorAll(".choice-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        document.querySelectorAll(".choice-btn").forEach((b) => (b.disabled = true));
+        try {
+          const res = await fetch("/account-type", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ account_type: btn.dataset.type }),
+          });
+          if (res.ok) { window.location.href = "/dashboard"; return; }
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data.error);
+        } catch (e) {
+          const err = document.getElementById("choose-error");
+          err.textContent = e.message || "Couldn't save your choice. Please try again.";
+          err.hidden = false;
+          document.querySelectorAll(".choice-btn").forEach((b) => (b.disabled = false));
+        }
+      });
+    });
+  </script>
+</body>
+</html>

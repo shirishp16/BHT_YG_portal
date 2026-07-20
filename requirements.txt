@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+authlib
+itsdangerous
+httpx
+jinja2
+python-dotenv
+google-api-python-client
+google-auth
+mailjet-rest
