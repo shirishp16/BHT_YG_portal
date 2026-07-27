@@ -7,6 +7,7 @@ from typing import Literal
 
 from authlib.integrations.starlette_client import OAuth, OAuthError
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -98,6 +99,17 @@ templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 templates.env.globals["static_version"] = int(
     (config.PROJECT_ROOT / "static" / "styles.css").stat().st_mtime
 )
+
+@app.exception_handler(RequestValidationError)
+async def _validation_error(request: Request, exc: RequestValidationError):
+    """The pages read {"error": ...} off failed responses; FastAPI's default
+    {"detail": [...]} body left them showing a bare "undefined"."""
+    first = exc.errors()[0] if exc.errors() else {}
+    message = str(first.get("msg", "")).removeprefix("Value error, ")
+    return JSONResponse(
+        {"error": message or "Please check the form and try again."}, status_code=422
+    )
+
 
 oauth = OAuth()
 oauth.register(
@@ -241,16 +253,41 @@ async def waiver_page(request: Request):
     email = _session_email(request)
     if not email:
         return RedirectResponse("/login")
+    if await _account_type(email) is None:
+        return RedirectResponse("/choose-account")
+    if await run_in_threadpool(events.waiver_valid, email):
+        return RedirectResponse("/dashboard")
+    today = datetime.now()
     return templates.TemplateResponse(
         request,
         "waiver.html",
-        {"email": email, "today": datetime.now().strftime("%Y-%m-%d")},
+        {
+            "email": email,
+            "today": today.strftime("%Y-%m-%d"),
+            # Prefill for the blanks in the "executed on this ___ day of ___,
+            # 202__" opening line; the page keeps them in sync as the user types.
+            "today_day": today.strftime("%d").lstrip("0"),
+            "today_month": today.strftime("%B"),
+            "today_year_suffix": today.strftime("%y")[-1:],
+        },
     )
 
 
 class WaiverBody(BaseModel):
-    signature: str = Field(min_length=2, max_length=200)
+    volunteer_signature: str = Field(max_length=200)
+    guardian_signature: str = Field(max_length=200)
     signed_date: str
+    phone: str = Field(max_length=40)
+    media_consent: Literal["grant", "deny"]
+    esign_ack: bool
+
+    @field_validator("volunteer_signature", "guardian_signature")
+    @classmethod
+    def _valid_signature(cls, v: str) -> str:
+        v = v.strip()
+        if len(v) < 2:
+            raise ValueError("Please type the full legal name for both signatures.")
+        return v
 
     @field_validator("signed_date")
     @classmethod
@@ -258,7 +295,24 @@ class WaiverBody(BaseModel):
         try:
             datetime.strptime(v, "%Y-%m-%d")
         except ValueError:
-            raise ValueError("signed_date must be YYYY-MM-DD")
+            raise ValueError("Please pick a valid date.")
+        return v
+
+    @field_validator("phone")
+    @classmethod
+    def _valid_phone(cls, v: str) -> str:
+        digits = "".join(c for c in v if c.isdigit())
+        if not 10 <= len(digits) <= 15:
+            raise ValueError("Please enter a phone number with at least 10 digits.")
+        return v.strip()
+
+    @field_validator("esign_ack")
+    @classmethod
+    def _must_ack(cls, v: bool) -> bool:
+        if not v:
+            raise ValueError(
+                "Please acknowledge that your electronic signature is legally binding."
+            )
         return v
 
 
@@ -268,7 +322,14 @@ async def sign_waiver(request: Request, body: WaiverBody):
     if not email:
         return JSONResponse({"error": "Not authenticated"}, status_code=401)
     await run_in_threadpool(
-        events.save_waiver, email, body.signature.strip(), body.signed_date
+        events.save_waiver,
+        email,
+        body.volunteer_signature,
+        body.guardian_signature,
+        body.signed_date,
+        body.phone,
+        body.media_consent,
+        body.esign_ack,
     )
     return {"ok": True}
 
@@ -389,20 +450,8 @@ class RemoveSignupBody(BaseModel):
     signup_id: int
 
 
-@app.get("/events")
-async def events_page(request: Request):
-    email = _session_email(request)
-    if not email:
-        return RedirectResponse("/login")
-    account_type = await _account_type(email)
-    if account_type is None:
-        return RedirectResponse("/choose-account")
-    if not await run_in_threadpool(events.waiver_valid, email):
-        return RedirectResponse("/waiver")
-    is_lead = await _is_lead(email)
-    is_admin = _is_admin(email)
-    lead_emails = await run_in_threadpool(events.list_leads) if is_admin else []
-    event_list = await run_in_threadpool(events.list_upcoming, email)
+def _decorate_events(event_list: list[dict], is_lead: bool) -> None:
+    """Add per-pool spot counts and display fields each event card needs."""
     for ev in event_list:
         ev["volunteer_spots_left"] = max(ev["total_slots"] - len(ev["volunteers"]), 0)
         ev["lead_spots_left"] = max(ev["lead_slots"] - len(ev["leads"]), 0)
@@ -417,17 +466,80 @@ async def events_page(request: Request):
             ev["name"], ev["date"], ev["start_time"], ev["end_time"],
             ev["location"], ev["description"],
         )
+
+
+def _group_by_month(event_list: list[dict]) -> list[dict]:
+    """Split date-sorted events into [{key, label, events}] month buckets.
+
+    list_upcoming/list_past already sort by date, so a single pass keeps their
+    ascending/descending order for free.
+    """
+    groups: list[dict] = []
+    for ev in event_list:
+        key = ev["date"][:7]
+        if not groups or groups[-1]["key"] != key:
+            groups.append({"key": key, "label": events.month_label(ev["date"]), "events": []})
+        groups[-1]["events"].append(ev)
+    return groups
+
+
+@app.get("/events")
+async def events_page(request: Request):
+    email = _session_email(request)
+    if not email:
+        return RedirectResponse("/login")
+    account_type = await _account_type(email)
+    if account_type is None:
+        return RedirectResponse("/choose-account")
+    if not await run_in_threadpool(events.waiver_valid, email):
+        return RedirectResponse("/waiver")
+    is_lead = await _is_lead(email)
+    is_admin = _is_admin(email)
+    lead_emails = await run_in_threadpool(events.list_leads) if is_admin else []
+    event_list = await run_in_threadpool(events.list_upcoming, email)
+    _decorate_events(event_list, is_lead)
     return templates.TemplateResponse(
         request,
         "events.html",
         {
             "events": event_list,
+            "event_months": _group_by_month(event_list),
             "is_lead": is_lead,
             "is_admin": is_admin,
             "is_volunteer": account_type == "volunteer",
             "lead_emails": lead_emails,
             "admin_email": config.ADMIN_EMAIL,
             "active_page": "events",
+            "past": False,
+        },
+    )
+
+
+@app.get("/past-events")
+async def past_events_page(request: Request):
+    email = _session_email(request)
+    if not email:
+        return RedirectResponse("/login")
+    account_type = await _account_type(email)
+    if account_type is None:
+        return RedirectResponse("/choose-account")
+    is_lead = await _is_lead(email)
+    is_admin = _is_admin(email)
+    event_list = await run_in_threadpool(events.list_past, email)
+    _decorate_events(event_list, is_lead)
+    return templates.TemplateResponse(
+        request,
+        "events.html",
+        {
+            "events": event_list,
+            "event_months": _group_by_month(event_list),
+            "is_lead": is_lead,
+            "is_admin": is_admin,
+            "is_volunteer": account_type == "volunteer",
+            "lead_emails": [],
+            "admin_email": config.ADMIN_EMAIL,
+            "active_page": "events",
+            "past": True,
         },
     )
 
@@ -520,6 +632,10 @@ async def cancel_event(request: Request, event_id: int, body: CancelEventBody):
         return JSONResponse(
             {"error": "This event is already cancelled."}, status_code=400
         )
+    if event["date"] < datetime.now().strftime("%Y-%m-%d"):
+        return JSONResponse(
+            {"error": "Past events can't be cancelled."}, status_code=400
+        )
     reason = body.reason.strip()
     await run_in_threadpool(events.cancel_event, event_id, reason)
     signups = await run_in_threadpool(events.event_signups, event_id)
@@ -554,6 +670,11 @@ async def signup_for_event(request: Request, event_id: int, body: SignupBody | N
         return JSONResponse(
             {"error": "Parent accounts can view events but can't sign up — "
                       "switch to a volunteer account if this is wrong."},
+            status_code=403,
+        )
+    if not await run_in_threadpool(events.waiver_valid, email):
+        return JSONResponse(
+            {"error": "Please sign the volunteer waiver before signing up."},
             status_code=403,
         )
     name = request.session.get("name") or email

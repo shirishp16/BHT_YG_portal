@@ -354,12 +354,39 @@ body {
 
 .back-link:hover { color: var(--red); }
 
+.limit-note {
+  margin-top: 0.75rem;
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+  font-style: italic;
+}
+
+.event-month { margin-top: 1.75rem; }
+.event-month:first-of-type { margin-top: 1.25rem; }
+
+.month-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  font-family: "Fraunces", Georgia, serif;
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: var(--red);
+}
+
+.month-heading::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--hairline);
+}
+
 .event-cards {
   list-style: none;
   display: flex;
   flex-direction: column;
   gap: 1.1rem;
-  margin-top: 1.25rem;
+  margin-top: 0.9rem;
 }
 
 .event-card {
@@ -525,7 +552,10 @@ body {
 
 .parent-heading { margin-bottom: 0; }
 
-.waiver-card { max-width: 32rem; text-align: left; }
+/* Centred like the login card, but auto margins instead of align-items:center
+   so a waiver taller than the viewport doesn't get its top clipped. */
+.login-body:has(.waiver-card) { align-items: flex-start; }
+.waiver-card { max-width: 46rem; margin: auto; text-align: left; }
 .waiver-card .login-logo,
 .waiver-card .login-title,
 .waiver-card .login-subtitle,
@@ -533,10 +563,24 @@ body {
 .waiver-logo { display: block; margin-left: auto; margin-right: auto; }
 .waiver-card .login-title { margin-top: 0; }
 
+.waiver-callout {
+  margin: 1.25rem 0 1rem;
+  padding: 0.75rem 1rem;
+  border: 1.5px solid var(--red);
+  border-radius: 10px;
+  background: rgba(158, 40, 20, 0.07);
+  color: var(--red);
+  font-weight: 700;
+  font-size: 0.9rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-align: center;
+}
+
 .waiver-text {
   margin: 0 0 1.5rem;
-  padding: 1rem 1.2rem;
-  max-height: 14rem;
+  padding: 1.2rem 1.4rem;
+  max-height: 26rem;
   overflow-y: auto;
   border: 1.5px solid var(--hairline);
   border-radius: 10px;
@@ -545,6 +589,95 @@ body {
   line-height: 1.6;
   color: var(--ink-soft);
 }
+
+.waiver-text p { margin-bottom: 0.9rem; }
+.waiver-text p:last-child { margin-bottom: 0; }
+
+.waiver-doc-title {
+  font-family: "Fraunces", Georgia, serif;
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: var(--red);
+  text-align: center;
+  margin-bottom: 0.75rem;
+}
+
+.waiver-warning {
+  font-weight: 700;
+  font-size: 0.85rem;
+  color: var(--ink);
+  text-align: center;
+}
+
+.waiver-section {
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--red);
+  margin: 1.35rem 0 0.5rem;
+}
+
+.waiver-fill {
+  border-bottom: 1px solid var(--gold);
+  color: var(--ink);
+  font-weight: 500;
+  padding: 0 0.15rem;
+}
+
+.waiver-consent-prompt { font-weight: 700; color: var(--ink); margin-bottom: 0.6rem; }
+
+.waiver-consent {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-bottom: 0.9rem;
+}
+
+.waiver-choice,
+.waiver-ack {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  cursor: pointer;
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+.waiver-choice {
+  padding: 0.75rem 0.9rem;
+  border: 1.5px solid var(--hairline);
+  border-radius: 10px;
+  background: var(--card);
+}
+
+.waiver-choice:has(input:checked) {
+  border-color: var(--red);
+  background: rgba(158, 40, 20, 0.05);
+}
+
+.waiver-choice input,
+.waiver-ack input {
+  flex: none;
+  width: 1.05rem;
+  height: 1.05rem;
+  margin-top: 0.15rem;
+  accent-color: var(--red);
+  cursor: pointer;
+}
+
+.waiver-ack {
+  margin-bottom: 1rem;
+  color: var(--ink);
+}
+
+.waiver-row {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.waiver-row .verify-label { flex: 1; min-width: 12rem; }
 
 .waiver-signing-as {
   font-size: 0.85rem;
@@ -757,7 +890,6 @@ body {
 }
 
 .delete-btn {
-  margin-right: auto;
   padding: 0.75rem 1.25rem;
   border: 1.5px solid var(--red);
   border-radius: 999px;
@@ -862,12 +994,18 @@ body {
 .verify-dialog {
   margin: auto;
   width: min(92vw, 26rem);
+  max-height: 90vh;
+  overflow-y: auto;
   border: 1px solid var(--hairline);
   border-top: 5px solid var(--red);
   border-radius: 14px;
   padding: 1.75rem 1.5rem;
   background: var(--card);
   color: var(--ink);
+}
+
+.verify-dialog.is-wide {
+  width: min(94vw, 34rem);
 }
 
 .verify-dialog::backdrop { background: rgba(36, 20, 8, 0.55); }
@@ -928,7 +1066,21 @@ body {
 .verify-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 0.75rem;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.verify-actions-left {
+  margin-right: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.verify-actions-left .delete-btn {
+  padding: 0.6rem 1rem;
+  font-size: 0.9rem;
 }
 
 .verify-cancel {
@@ -964,7 +1116,11 @@ body {
     margin: 0.5rem 0 0;
   }
   .page-title { font-size: 1.4rem; }
+  .month-heading { font-size: 1.05rem; }
   .roster { grid-template-columns: 1fr; }
+  .waiver-card { padding: 2rem 1.25rem 1.75rem; }
+  .waiver-text { max-height: 18rem; padding: 1rem; }
+  .waiver-callout { font-size: 0.8rem; }
   .seal-stat { width: 172px; height: 172px; }
   .seal-inner { width: 136px; height: 136px; }
   .seal-number { font-size: 2.8rem; }

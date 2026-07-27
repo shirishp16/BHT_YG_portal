@@ -16,17 +16,107 @@
     <h1 class="login-title">Volunteer Waiver</h1>
     <p class="login-subtitle">Signed once a year</p>
 
+    <p class="waiver-callout">Please have both parent and volunteer sign this waiver.</p>
+
     <div class="waiver-text">
-      <p><em>[Placeholder — the official BHT Youth Group volunteer waiver text will be added here. It will cover participation terms, liability, photo release, and emergency contact consent for temple volunteer activities.]</em></p>
+      <h2 class="waiver-doc-title">Release and Waiver of Liability for Minors</h2>
+      <p class="waiver-warning">PLEASE READ CAREFULLY! THIS IS A LEGAL DOCUMENT THAT AFFECTS YOUR LEGAL RIGHTS! YOU MUST HAVE A SIGNED WAIVER BEFORE VOLUNTEERING.</p>
+
+      <p>This Release and Waiver of Liability executed on this
+        <span class="waiver-fill" id="fill-day">{{ today_day }}</span> day of
+        <span class="waiver-fill" id="fill-month">{{ today_month }}</span>, 202<span class="waiver-fill" id="fill-year">{{ today_year_suffix }}</span>,
+        by <span class="waiver-fill" id="fill-volunteer">_____________________</span>, a minor child (the &ldquo;Volunteer&rdquo;),
+        and <span class="waiver-fill" id="fill-guardian">_____________________</span>, the parent having custody and/or the legal
+        guardian of the volunteer (the &ldquo;Guardian&rdquo;), in favor of the Bharatiya Hindu Temple (&ldquo;BHT&rdquo;), a nonprofit
+        corporation, their directors/leads, committees, and volunteers.</p>
+
+      <p>The Volunteer and Guardian desire that the Volunteer work as a volunteer for BHT and engage in the activities
+        related to being a volunteer (the &ldquo;Activities&rdquo;). The Volunteer and Guardian understand that the Activities
+        may include but are not limited to, landscaping, cooking/baking, moving objects, and serving food. The Volunteer
+        and Guardian hereby freely, voluntarily, and without duress execute this Release under the following terms:</p>
+
+      <h3 class="waiver-section">Release and Waiver</h3>
+      <p>Volunteer and Guardian do hereby release and forever discharge and hold harmless BHT and its successors and
+        assigns from any and all liability, claims, and demands of whatever kind or nature, either in law or in equity,
+        which arises or may hereafter arise from Volunteer&rsquo;s Activities with BHT. Volunteer and Guardian understand
+        that this Release discharges BHT from any liability or claim that the Volunteer and Guardian may have against BHT
+        with respect to any bodily injury, personal injury, illness, death, or property damage that may result from
+        Volunteer&rsquo;s Activities with BHT, whether caused by the negligence of BHT or its directors, committees,
+        volunteers, or otherwise. Volunteer and Guardian also understand that BHT does not assume any responsibility for
+        or obligation to provide financial assistance or other assistance, including but not limited to medical, health,
+        or disability insurance in the event of injury or illness.</p>
+
+      <h3 class="waiver-section">Medical Treatment</h3>
+      <p>Volunteer and Guardian do hereby release and forever discharge BHT from any claim whatsoever which arises or may
+        hereafter arise on account of any first aid, treatment, or service rendered in connection with the
+        Volunteer&rsquo;s Activities with BHT or with the decision by any such representative or agent of BHT to exercise
+        the power to consent to medical or dental treatment as such power may be granted and authorized in the Parental
+        Authorization for Treatment of a Minor Child.</p>
+
+      <h3 class="waiver-section">Assumption of Risk</h3>
+      <p>The Volunteer and Guardian understand that the Activities include work that may be hazardous to the Volunteer,
+        including, but not limited to, landscaping, loading and unloading, moving objects, and helping in the kitchen.
+        Volunteer and Guardian hereby expressly and specifically assumes the risk of injury or harm in the Activities and
+        releases BHT from all liability for injury, illness, death, or property damage resulting from the Activities.</p>
+
+      <h3 class="waiver-section">Insurance</h3>
+      <p>The Volunteer understands that BHT does not carry or maintain health, medical, or disability insurance coverage
+        for any Volunteer. Each Volunteer is expected and encouraged to obtain his or her own medical or health insurance
+        coverage.</p>
+
+      <h3 class="waiver-section">Optional Media Consent</h3>
+      <p>Media consent is voluntary and is not required for the Participant to register for or participate in an Activity.</p>
+      <p class="waiver-consent-prompt">Please select one:</p>
+      <div class="waiver-consent">
+        <label class="waiver-choice" for="media-grant">
+          <input type="checkbox" id="media-grant" name="media-choice">
+          <span><strong>I GIVE PERMISSION</strong> for BHT to photograph or record the Participant during Activities and
+            to use the Participant&rsquo;s image, voice, or appearance in BHT publications, websites, social-media
+            accounts, newsletters, event recaps, promotional materials, and other communications without compensation.</span>
+        </label>
+        <label class="waiver-choice" for="media-deny">
+          <input type="checkbox" id="media-deny" name="media-choice">
+          <span><strong>I DO NOT GIVE PERMISSION</strong> for BHT to intentionally photograph or record the Participant
+            for publication or promotional use. I understand that BHT cannot guarantee that the Participant will not
+            appear incidentally in photographs or recordings of large groups, public gatherings, performances, or
+            community events.</span>
+        </label>
+      </div>
+
+      <h3 class="waiver-section">Other</h3>
+      <p>Volunteer and Guardian expressly agree that this Release is intended to be as broad and inclusive as permitted
+        by the laws of the State of Ohio, and that this Release shall be governed by and interpreted in accordance with
+        the laws of the State of Ohio. Volunteer and Guardian agree that in the event that any clause or provision of
+        this Release shall be held to be invalid by any court of competent jurisdiction, the invalidity of such clause or
+        provision shall not otherwise affect the remaining provisions of this Release which shall continue to be
+        enforceable.</p>
+
+      <p><strong>IN WITNESS WHEREOF</strong>, Volunteer and Guardian have executed this Release as of the day and year
+        first written.</p>
     </div>
 
     <form id="waiver-form" class="waiver-form">
-      <label class="verify-label" for="waiver-signature">Digital signature (type your full legal name)
-        <input type="text" id="waiver-signature" required minlength="2" maxlength="200" autocomplete="name">
+      <label class="verify-label" for="waiver-volunteer">Volunteer signature (type the volunteer's full legal name)
+        <input type="text" id="waiver-volunteer" required minlength="2" maxlength="200" autocomplete="name">
       </label>
-      <label class="verify-label" for="waiver-date">Date
-        <input type="date" id="waiver-date" required value="{{ today }}">
+      <label class="verify-label" for="waiver-guardian">Parent/Guardian signature (type the parent or guardian's full legal name)
+        <input type="text" id="waiver-guardian" required minlength="2" maxlength="200" autocomplete="name">
       </label>
+      <div class="waiver-row">
+        <label class="verify-label" for="waiver-date">Date
+          <input type="date" id="waiver-date" required value="{{ today }}">
+        </label>
+        <label class="verify-label" for="waiver-phone">Phone
+          <input type="tel" id="waiver-phone" required inputmode="tel" maxlength="40" autocomplete="tel"
+                 placeholder="(614) 555-0123">
+        </label>
+      </div>
+
+      <label class="waiver-ack" for="waiver-esign">
+        <input type="checkbox" id="waiver-esign" required>
+        <span>I agree and understand that my electronic signature is the legal equivalent of my handwritten signature.</span>
+      </label>
+
       <p class="waiver-signing-as">Signing as <strong>{{ email }}</strong></p>
       <p class="verify-status is-error" id="waiver-error" role="alert" hidden></p>
       <button type="submit" class="verify-btn waiver-submit" id="waiver-submit">Agree &amp; sign</button>
@@ -36,30 +126,72 @@
   </main>
 
   <script>
+    const $ = (id) => document.getElementById(id);
+    const grantBox = $("media-grant");
+    const denyBox = $("media-deny");
+    const dateInput = $("waiver-date");
+    const volunteerInput = $("waiver-volunteer");
+    const guardianInput = $("waiver-guardian");
+    const BLANK = "_____________________";
+
+    // Only one media-consent box may be checked at a time.
+    grantBox.addEventListener("change", () => { if (grantBox.checked) denyBox.checked = false; });
+    denyBox.addEventListener("change", () => { if (denyBox.checked) grantBox.checked = false; });
+
+    // Keep the blanks in the opening paragraph in sync with what's typed below.
+    function syncFills() {
+      volunteerInput.addEventListener("input", () => {
+        $("fill-volunteer").textContent = volunteerInput.value.trim() || BLANK;
+      });
+      guardianInput.addEventListener("input", () => {
+        $("fill-guardian").textContent = guardianInput.value.trim() || BLANK;
+      });
+      dateInput.addEventListener("input", () => {
+        const [y, m, d] = (dateInput.value || "").split("-");
+        if (!y || !m || !d) return;
+        const parsed = new Date(Number(y), Number(m) - 1, Number(d));
+        $("fill-day").textContent = String(parsed.getDate());
+        $("fill-month").textContent = parsed.toLocaleString("en-US", { month: "long" });
+        $("fill-year").textContent = y.slice(-1);
+      });
+    }
+    syncFills();
+
     document.getElementById("waiver-form").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const btn = document.getElementById("waiver-submit");
-      const errEl = document.getElementById("waiver-error");
+      const btn = $("waiver-submit");
+      const errEl = $("waiver-error");
+      const showError = (msg) => {
+        errEl.textContent = msg;
+        errEl.hidden = false;
+        btn.disabled = false;
+        btn.textContent = "Agree & sign";
+      };
+      errEl.hidden = true;
+      if (grantBox.checked === denyBox.checked) {
+        showError("Please pick exactly one media consent option above.");
+        return;
+      }
       btn.disabled = true;
       btn.textContent = "Signing…";
-      errEl.hidden = true;
       try {
         const res = await fetch("/waiver", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            signature: document.getElementById("waiver-signature").value.trim(),
-            signed_date: document.getElementById("waiver-date").value,
+            volunteer_signature: volunteerInput.value.trim(),
+            guardian_signature: guardianInput.value.trim(),
+            signed_date: dateInput.value,
+            phone: $("waiver-phone").value.trim(),
+            media_consent: grantBox.checked ? "grant" : "deny",
+            esign_ack: $("waiver-esign").checked,
           }),
         });
         if (res.ok) { window.location.href = "/dashboard"; return; }
         const data = await res.json().catch(() => ({}));
-        throw new Error(data.error);
+        showError(data.error || "Couldn't save your signature. Please try again.");
       } catch (err) {
-        errEl.textContent = err.message || "Couldn't save your signature. Please try again.";
-        errEl.hidden = false;
-        btn.disabled = false;
-        btn.textContent = "Agree & sign";
+        showError("Couldn't save your signature. Please try again.");
       }
     });
   </script>

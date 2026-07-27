@@ -17,9 +17,14 @@ CANCEL_CUTOFF = timedelta(hours=48)
 REMINDER_LEAD = timedelta(hours=48)
 
 # Auto-promotion from the waitlist only starts this close to the event —
-# kids sign up for a max of 2 events + 1 waitlist, so bumping earlier would
-# defeat the everyone-gets-a-chance rule.
+# kids sign up for a max of 1 event + 1 waitlist per month, so bumping earlier
+# would defeat the everyone-gets-a-chance rule.
 PROMOTION_WINDOW = timedelta(days=4)
+
+# Per-calendar-month caps on what one volunteer may claim. Leads are exempt —
+# they run the events and often need to be at several in a month.
+MAX_CONFIRMED_PER_MONTH = 1
+MAX_WAITLIST_PER_MONTH = 1
 
 
 class EventsError(Exception):
@@ -27,6 +32,10 @@ class EventsError(Exception):
 
 
 class AlreadySignedUpError(EventsError):
+    pass
+
+
+class MonthlyLimitError(EventsError):
     pass
 
 
@@ -99,7 +108,12 @@ def init_db() -> None:
                 email TEXT NOT NULL,
                 signature TEXT NOT NULL,
                 signed_date TEXT NOT NULL,
-                signed_at TEXT NOT NULL
+                signed_at TEXT NOT NULL,
+                volunteer_signature TEXT NOT NULL DEFAULT '',
+                guardian_signature TEXT NOT NULL DEFAULT '',
+                phone TEXT NOT NULL DEFAULT '',
+                media_consent TEXT NOT NULL DEFAULT '',
+                esign_ack INTEGER NOT NULL DEFAULT 0
             );
             CREATE TABLE IF NOT EXISTS email_queue (
                 id INTEGER PRIMARY KEY,
@@ -151,6 +165,23 @@ def init_db() -> None:
         if "status" not in signup_cols:
             conn.execute(
                 "ALTER TABLE signups ADD COLUMN status TEXT NOT NULL DEFAULT 'confirmed'"
+            )
+        # Migrate waivers signed before the minors release (two signatures,
+        # phone, media consent, e-signature acknowledgement) went in.
+        waiver_cols = {r["name"] for r in conn.execute("PRAGMA table_info(waivers)")}
+        for column in (
+            "volunteer_signature",
+            "guardian_signature",
+            "phone",
+            "media_consent",
+        ):
+            if column not in waiver_cols:
+                conn.execute(
+                    f"ALTER TABLE waivers ADD COLUMN {column} TEXT NOT NULL DEFAULT ''"
+                )
+        if "esign_ack" not in waiver_cols:
+            conn.execute(
+                "ALTER TABLE waivers ADD COLUMN esign_ack INTEGER NOT NULL DEFAULT 0"
             )
 
 
@@ -329,12 +360,34 @@ def mark_reminder_sent(event_id: int) -> None:
         )
 
 
-def save_waiver(email: str, signature: str, signed_date: str) -> None:
+def save_waiver(
+    email: str,
+    volunteer_signature: str,
+    guardian_signature: str,
+    signed_date: str,
+    phone: str,
+    media_consent: str,
+    esign_ack: bool,
+) -> None:
+    """Record one signing of the minors release. Append-only: re-signing next
+    year adds a row, and waiver_valid() reads the most recent one."""
     with _connect() as conn:
         conn.execute(
-            "INSERT INTO waivers (email, signature, signed_date, signed_at) "
-            "VALUES (?, ?, ?, ?)",
-            (email.lower(), signature, signed_date, _now_iso()),
+            "INSERT INTO waivers (email, signature, signed_date, signed_at, "
+            "volunteer_signature, guardian_signature, phone, media_consent, esign_ack) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                email.lower(),
+                # Legacy column, kept in sync so anything reading it still works.
+                volunteer_signature,
+                signed_date,
+                _now_iso(),
+                volunteer_signature,
+                guardian_signature,
+                phone,
+                media_consent,
+                1 if esign_ack else 0,
+            ),
         )
 
 
@@ -456,16 +509,17 @@ def mark_email_failed(
         )
 
 
-def list_upcoming(user_email: str) -> list[dict]:
-    """Upcoming events, each with grouped rosters and per-pool counts."""
+def _events_with_rosters(
+    user_email: str, where_sql: str, params: tuple, order_sql: str
+) -> list[dict]:
+    """Load events matching where_sql, each with grouped rosters, per-pool
+    counts, and this user's signup flags. Shared by list_upcoming/list_past."""
     user_email = user_email.lower()
-    today = datetime.now().strftime("%Y-%m-%d")
     with _connect() as conn:
         events = [
             dict(r)
             for r in conn.execute(
-                "SELECT * FROM events WHERE date >= ? ORDER BY date ASC, name ASC",
-                (today,),
+                f"SELECT * FROM events WHERE {where_sql} {order_sql}", params
             )
         ]
         if not events:
@@ -501,6 +555,22 @@ def list_upcoming(user_email: str) -> list[dict]:
             if s["email"] == user_email:
                 event["user_signed_up"] = True
     return events
+
+
+def list_upcoming(user_email: str) -> list[dict]:
+    """Upcoming events (today onward), each with grouped rosters and counts."""
+    today = datetime.now().strftime("%Y-%m-%d")
+    return _events_with_rosters(
+        user_email, "date >= ?", (today,), "ORDER BY date ASC, name ASC"
+    )
+
+
+def list_past(user_email: str) -> list[dict]:
+    """Past events (before today), most recent first, with grouped rosters."""
+    today = datetime.now().strftime("%Y-%m-%d")
+    return _events_with_rosters(
+        user_email, "date < ?", (today,), "ORDER BY date DESC, name ASC"
+    )
 
 
 def get_event(event_id: int) -> dict | None:
@@ -609,6 +679,48 @@ def cancel_event(event_id: int, reason: str) -> bool:
         return cur.rowcount > 0
 
 
+def month_label(iso_date: str) -> str:
+    """'2026-03-14' -> 'March 2026' (falls back to the raw YYYY-MM)."""
+    key = iso_date[:7]
+    try:
+        return datetime.strptime(key, "%Y-%m").strftime("%B %Y")
+    except ValueError:
+        return key
+
+
+def _check_monthly_limit(
+    conn: sqlite3.Connection, email: str, event_date: str, status: str
+) -> None:
+    """Volunteers get MAX_CONFIRMED_PER_MONTH events + MAX_WAITLIST_PER_MONTH
+    waitlist spots per calendar month. Runs inside the caller's write lock so
+    two simultaneous signups can't both slip past. Cancelled events don't count
+    against anyone, and cancelling a signup deletes the row, so this self-heals.
+    """
+    count = conn.execute(
+        """
+        SELECT COUNT(*) FROM signups s JOIN events e ON e.id = s.event_id
+        WHERE s.email = ? AND s.status = ? AND s.role != 'lead'
+          AND substr(e.date, 1, 7) = ? AND e.cancelled_at = ''
+        """,
+        (email, status, event_date[:7]),
+    ).fetchone()[0]
+    limit = MAX_WAITLIST_PER_MONTH if status == "waitlist" else MAX_CONFIRMED_PER_MONTH
+    if count < limit:
+        return
+    month = month_label(event_date)
+    if status == "waitlist":
+        raise MonthlyLimitError(
+            f"You're already on a waitlist for {month}. Volunteers get 1 event "
+            "plus 1 waitlist spot each month — leave that waitlist first if "
+            "you'd rather have this one."
+        )
+    raise MonthlyLimitError(
+        f"You're already signed up for an event in {month}. Volunteers get 1 event "
+        "plus 1 waitlist spot each month — cancel that signup first if you'd "
+        "rather take this one."
+    )
+
+
 def add_signup(
     event_id: int, email: str, name: str, role: str, status: str = "confirmed"
 ) -> None:
@@ -628,7 +740,7 @@ def add_signup(
         # both pass the slot check and oversell the last spot.
         conn.execute("BEGIN IMMEDIATE")
         event = conn.execute(
-            f"SELECT {pool_column} AS pool_size, cancelled_at FROM events WHERE id = ?",
+            f"SELECT {pool_column} AS pool_size, cancelled_at, date FROM events WHERE id = ?",
             (event_id,),
         ).fetchone()
         if event is None:
@@ -640,6 +752,8 @@ def add_signup(
         ).fetchone()
         if already:
             raise AlreadySignedUpError("You're already signed up for this event.")
+        if role != "lead":
+            _check_monthly_limit(conn, email, event["date"], status)
         if status == "waitlist":
             count = conn.execute(
                 "SELECT COUNT(*) FROM signups WHERE event_id = ? AND status = 'waitlist'",
