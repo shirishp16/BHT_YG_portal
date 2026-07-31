@@ -32,7 +32,7 @@ the convention throughout is that data-layer functions stay sync and route handl
 
 ## Data model
 
-Seven tables, all created in `init_db()` ([events.py:57](../app/events.py#L57)). SQLite has no date
+Seven tables, all created in `init_db()` ([events.py:61](../app/events.py#L61)). SQLite has no date
 type, so **all dates are `TEXT` in `YYYY-MM-DD` and times are `TEXT` in 24-hour `HH:MM`**. That's a
 deliberate choice: ISO strings sort lexicographically, so `date >= ?` filters upcoming events,
 `ORDER BY date` works, and `substr(date, 1, 7)` yields a `YYYY-MM` month key with no parsing anywhere
@@ -40,9 +40,11 @@ in SQL.
 
 **`events`** — `id`, `name`, `date`, `description`, `location`, `start_time`, `end_time`,
 `total_slots`, `lead_slots`, `waitlist_slots`, `reminder_sent_at`, `cancelled_at`, `cancel_reason`,
-`created_by`, `created_at`.
+`published_at`, `created_by`, `created_at`.
 Three independent capacity pools per event. Cancellation is a soft delete: `cancelled_at` is set and
 `cancel_reason` records the lead's explanation, so the event stays visible with its roster intact.
+`published_at` is the release state — empty means draft. See
+[Monthly releases](#monthly-releases).
 
 **`signups`** — `id`, `event_id`, `email`, `name`, `role` (`volunteer` | `lead`), `status`
 (`confirmed` | `waitlist`), `created_at`.
@@ -78,7 +80,7 @@ with `volunteer_signature` so older reads still work.
 
 There is no Alembic. `init_db()` runs `CREATE TABLE IF NOT EXISTS` for a fresh database, then a
 `PRAGMA table_info(...)` → conditional `ALTER TABLE ... ADD COLUMN` block
-([events.py:136-185](../app/events.py#L136)) to bring an existing one forward. It runs at import time,
+([events.py:141-198](../app/events.py#L141)) to bring an existing one forward. It runs at import time,
 every boot, and is idempotent.
 
 The constraint this imposes: SQLite can only add a `NOT NULL` column if it carries a non-null default,
@@ -100,6 +102,11 @@ The admin is a single email pinned in `.env` and checked directly
 table, accidental or otherwise, can lock the admin out or promote someone to admin. The admin always
 counts as a lead ([config.py:41-44](../app/config.py#L41)).
 
+**OAuth scopes** are `openid email profile` ([main.py:120](../app/main.py#L120)) — that *is* name and
+email. `profile` is the scope that returns the display name, and Google has no narrower one; both are
+non-sensitive and need no app verification. Nothing further to minimize here. (Google Sheets access
+is unrelated: a separate service account holding `spreadsheets.readonly`, never the user's grant.)
+
 Every authenticated page runs the same gate chain, in order:
 
 ```
@@ -115,7 +122,7 @@ the group has been doing.
 
 ### Signing up without overselling
 
-`add_signup` ([events.py:724](../app/events.py#L724)) is the one place a spot can be claimed, and the
+`add_signup` ([events.py:791](../app/events.py#L791)) is the one place a spot can be claimed, and the
 whole function body is one transaction opened with `BEGIN IMMEDIATE`:
 
 ```python
@@ -133,7 +140,7 @@ catches `EventsError` and returns it as `{"error": ...}` with a 400, and the pag
 
 ### The monthly limit
 
-`_check_monthly_limit` ([events.py:691](../app/events.py#L691)) enforces
+`_check_monthly_limit` ([events.py:758](../app/events.py#L758)) enforces
 `MAX_CONFIRMED_PER_MONTH = 1` and `MAX_WAITLIST_PER_MONTH = 1` with a single count:
 
 ```sql
@@ -155,6 +162,54 @@ check next to it. Note what it deliberately does *not* gate: promotion. Someone 
 who also holds a waitlist spot can be promoted into a second confirmed event that month — blocking
 that would make the second half of "1 event + 1 waitlist" meaningless.
 
+### Monthly releases
+
+Leads plan a month of events as drafts and publish them together. The whole feature is **one nullable
+timestamp** — `events.published_at`, empty for a draft — and no new table.
+
+A "release" is not a stored entity: it's *the set of drafts sharing a `YYYY-MM`*, which the
+`substr(date, 1, 7)` month key already expresses and `_group_by_month` already renders. Modelling it
+as a `releases` table would have meant a foreign key, an orphan-cleanup path, and a second source of
+truth about which month an event belongs to — the date already answers that. Publishing is therefore
+a bulk update rather than a row transition:
+
+```sql
+UPDATE events SET published_at = ? WHERE substr(date,1,7) = ? AND published_at = ''
+```
+
+`publish_month` ([events.py:626](../app/events.py#L626)) returns `cur.rowcount`, and the
+`published_at = ''` predicate makes a double-submit publish nothing — the same
+idempotency-in-the-`WHERE` trick as `cancel_event`. The route turns `rowcount == 0` into a 400 so a
+stale page can't silently no-op.
+
+**The migration backfill is the one sharp edge.** Every event that predates this feature was already
+visible, so the new column has to be backfilled — but only once:
+
+```python
+if "published_at" not in event_cols:
+    conn.execute("ALTER TABLE events ADD COLUMN published_at TEXT NOT NULL DEFAULT ''")
+    conn.execute("UPDATE events SET published_at = created_at")   # INSIDE the guard
+```
+
+`init_db()` runs on every boot. Move that `UPDATE` one level out and it publishes every live draft,
+every restart.
+
+**Visibility** is enforced in the data layer, not the templates: `list_upcoming`, `list_past`,
+`events_in_promotion_window`, and `events_needing_reminder` all filter `published_at != ''`, and
+`list_drafts` is the inverse. `add_signup` refuses a draft outright — drafts are never linked
+anywhere, but event ids are sequential and guessable, so the API needs its own no.
+
+Publishing is deliberately one-way. There's no unpublish, because a volunteer may have taken a spot
+within seconds of the month going live; deleting an individual event is still available.
+
+### Past-event retention
+
+`list_past` ([events.py:585](../app/events.py#L585)) bounds its query on both sides —
+`date < today AND date >= cutoff`, where the cutoff is `PAST_EVENT_RETENTION` (90 days) back. Old
+events are filtered out of the page and nothing else: no background job, no deletion path, rosters
+intact in the database forever. Volunteer *hours* live in the Google Sheet regardless, so the page
+window has no bearing on anyone's record.
+
 ### Waitlist auto-promotion
 
 `PROMOTION_WINDOW` is 4 days ([events.py:22](../app/events.py#L22)), and the delay is the feature, not
@@ -162,7 +217,7 @@ a limitation. Promoting the instant a spot opens would hand every freed spot to 
 first, months in advance — the opposite of what the monthly limit is for. Waiting until 4 days out
 means spots free up close enough to the event that they go to people who can actually still come.
 
-`auto_promote` ([events.py:410](../app/events.py#L410)) runs in a `BEGIN IMMEDIATE` transaction,
+`auto_promote` ([events.py:424](../app/events.py#L424)) runs in a `BEGIN IMMEDIATE` transaction,
 computes free capacity per pool from live counts, then walks the waitlist in `created_at` order. An
 entry whose pool is full is **skipped rather than blocking the queue**, so a waitlisted lead with no
 open lead spot doesn't stall the volunteers behind them. It returns the promoted people with the event
@@ -224,20 +279,20 @@ contain typos.
 
 ### The waiver flow
 
-1. **Gate.** `GET /waiver` ([main.py:252](../app/main.py#L252)) redirects to `/choose-account` if no
+1. **Gate.** `GET /waiver` ([main.py:253](../app/main.py#L253)) redirects to `/choose-account` if no
    account type is set, and to `/dashboard` if a valid waiver already exists — so the form can't be
    submitted twice.
 2. **Render.** [`waiver.html`](../app/templates/waiver.html) shows the full *Release and Waiver of
    Liability for Minors*. The blanks in the opening paragraph (day, month, year, volunteer name,
    guardian name) are `<span>`s that inline JS fills live as the user types below, prefilled from
    today's date. The two media-consent checkboxes are made mutually exclusive client-side.
-3. **Validate.** `WaiverBody` ([main.py:276](../app/main.py#L276)) re-checks everything server-side:
+3. **Validate.** `WaiverBody` ([main.py:277](../app/main.py#L277)) re-checks everything server-side:
    signatures are `.strip()`ed *before* the length check, `media_consent` is a `Literal["grant", "deny"]`
    so exactly one value gets through regardless of what the checkboxes did, phone is reduced to digits
    and must be 10–15, and `esign_ack` must be true.
 4. **Store.** One append-only row.
 
-Supporting this, `_validation_error` ([main.py:103](../app/main.py#L103)) is a global
+Supporting this, `_validation_error` ([main.py:104](../app/main.py#L104)) is a global
 `RequestValidationError` handler that reshapes FastAPI's `{"detail": [...]}` into the
 `{"error": "..."}` shape every page in this app already reads. Without it, a pydantic failure showed
 the user a literal "undefined".
@@ -254,6 +309,7 @@ the user a literal "undefined".
 | `GET /children-data` · `POST /children` · `POST /children/remove` | Parent accounts |
 | `GET /events` | Signed in, waiver valid |
 | `GET /past-events` | Signed in (no waiver needed) |
+| `GET /releases` · `POST /releases/{month}/publish` | Leads |
 | `POST /events/{id}/signup` | Volunteer accounts, waiver valid |
 | `POST /events/{id}/cancel-signup` | Volunteer accounts |
 | `POST /events` · `POST /events/{id}/edit` · `POST /events/{id}/delete` · `POST /events/{id}/cancel` | Leads |
@@ -268,15 +324,19 @@ Page routes redirect when a gate fails; JSON routes return `{"error": ...}` with
   the volunteer view, upcoming and past, switched entirely by the `is_lead` / `is_admin` /
   `is_volunteer` / `past` flags the route passes in. A change to the event card lands in all four at
   once — which is why month grouping was a single edit.
+- **The event dialog is a partial.** [`_event_dialog.html`](../app/templates/_event_dialog.html) holds
+  the create/edit form and its JS, included by both the events and releases pages; a `draft_mode` flag
+  decides whether submit sends `draft: true`. It also declares the shared `postJSON` helper, so the
+  including page must not redeclare it.
 - **Buttons wired by class.** Actions are bound generically (`.signup-btn`, `.waitlist-btn`,
   `.cancel-btn`, …) through a shared `wireAction` helper that posts JSON and, on a non-2xx response,
   drops `data.error` into `#page-error` and scrolls to it. New server-side errors surface in the UI
   with no JS changes.
-- **Presentation is computed in Python.** `_decorate_events` ([main.py:453](../app/main.py#L453))
+- **Presentation is computed in Python.** `_decorate_events` ([main.py:457](../app/main.py#L457))
   attaches spots-left counts, pretty dates, cancel eligibility, and the calendar URL to each event
-  before render; `_group_by_month` ([main.py:471](../app/main.py#L471)) buckets the already-sorted list
+  before render; `_group_by_month` ([main.py:475](../app/main.py#L475)) buckets the already-sorted list
   into month groups in one pass. Templates stay logic-light.
-- **Cache-busting.** `styles.css` is versioned by file mtime ([main.py:96-100](../app/main.py#L96)),
+- **Cache-busting.** `styles.css` is versioned by file mtime ([main.py:95-100](../app/main.py#L95)),
   because `StaticFiles` sends no `Cache-Control` and browsers were serving stale CSS.
 
 ## Known limitations & next steps
@@ -290,5 +350,6 @@ Page routes redirect when a gate fails; JSON routes return `{"error": ...}` with
   at a throwaway DB is a one-line patch — that's the highest-value thing to add next.
 - **Waiver records are queryable but not exportable.** A PDF or CSV export for the temple's records is
   the obvious follow-up.
-- **Multiple events per month** is planned; the month grouping in the events list was built with that
-  in mind.
+- **Publishing sends no announcement.** A "September events are live" email to all volunteer accounts
+  is the natural next step for releases; `send_or_queue` and the `users` table already have what it
+  needs.

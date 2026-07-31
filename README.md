@@ -16,7 +16,8 @@ a Google sign-in, so there are no extra passwords to remember.
   the events you attended, in a form you can hand to a school or scholarship program as proof of
   service.
 - **Browse events grouped by month**, each showing who's leading, who's signed up, and who's waiting.
-  There's a separate page for past events, so you can look back at what the group has done.
+  There's a separate page for past events covering the last 3 months, so you can look back at what
+  the group has been doing.
 - **Sign up for events**, or **join the waitlist** if one is already full.
 - **Add any event to your Google Calendar** with one click.
 - **Cancel your own signup** up to 48 hours before the event.
@@ -30,8 +31,12 @@ a Google sign-in, so there are no extra passwords to remember.
 
 **If you're a lead or the admin**
 
+- **Plan a monthly release.** Draft a whole month of events at once — for any month ahead — on a
+  leads-only Releases page. Drafts are invisible to volunteers until you hit **Publish**, which makes
+  that month's events live all together. You can have several months in progress at the same time.
 - **Create, edit, and delete events** — name, date, time, location, description, and separate
-  capacities for volunteers, leads, and the waitlist.
+  capacities for volunteers, leads, and the waitlist. Creating from the Events page publishes right
+  away, for when you need to add a one-off to a month that's already out.
 - **Manage each roster** — remove anyone, or pull someone up from the waitlist early.
 - **Cancel an event with a reason.** It's marked *Cancelled*, new signups stop, and everyone signed
   up — waitlist included — is emailed the reason.
@@ -66,7 +71,11 @@ lead has to do it, so the person running the event isn't surprised by a no-show 
 
 **Emails you might get.** Hours verifications you request yourself, a notice when the waitlist moves
 you into a spot, a reminder 48 hours before an event you're signed up for, and a cancellation notice
-if an event is called off.
+if an event is called off. Publishing a month does not send an email.
+
+**Looking back.** The past-events page covers the last 3 months. Older events are only dropped from
+that page — nothing is deleted, and your hours record is kept in the temple's check-in sheet
+regardless.
 
 ---
 

@@ -389,6 +389,57 @@ body {
   margin-top: 0.9rem;
 }
 
+/* Releases: month heading with its publish button on the right. */
+.release-month-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.release-month-head .month-heading { flex: 1; min-width: 12rem; }
+
+.release-month-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.draft-badge {
+  padding: 0.25rem 0.7rem;
+  border: 1.5px dashed var(--gold);
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+.event-card.is-draft {
+  border-left-style: dashed;
+  border-left-color: var(--gold);
+  background: var(--paper);
+}
+
+.publish-confirm { margin-top: 1rem; }
+
+.release-published { margin-top: 2.5rem; }
+
+.release-published-list {
+  list-style: none;
+  margin-top: 0.9rem;
+  padding: 0.5rem 1.2rem;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: var(--card);
+}
+
+.release-count { font-size: 0.9rem; color: var(--ink-soft); }
+
 .event-card {
   background: var(--card);
   border: 1px solid var(--hairline);

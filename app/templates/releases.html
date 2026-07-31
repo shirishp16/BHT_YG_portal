@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Monthly releases — BHT Volunteer Hours</title>
+  <link rel="icon" href="/static/bht_logo.jpg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Karla:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/styles.css?v={{ static_version }}">
+</head>
+<body class="dash-body">
+  {% include "_header.html" %}
+
+  <main class="dash-main">
+    <div class="events-top">
+      <h1 class="page-title">Monthly releases</h1>
+      <span class="top-actions">
+        <a class="verify-cancel" href="/events">Published events</a>
+        <button type="button" class="verify-btn" id="create-open">Add event</button>
+      </span>
+    </div>
+
+    <p class="limit-note">Plan a month of events here. Drafts are only visible to leads — publishing a
+      month makes all of its events visible to volunteers at once.</p>
+
+    <p class="action-error" id="page-error" role="alert" hidden></p>
+
+    {% if draft_months %}
+    {% for group in draft_months %}
+    <section class="event-month">
+      <div class="release-month-head">
+        <h2 class="month-heading">{{ group.label }}</h2>
+        <span class="release-month-actions">
+          <span class="draft-badge">{{ group.events | length }} draft{{ '' if group.events | length == 1 else 's' }}</span>
+          <button type="button" class="verify-btn publish-btn"
+                  data-month="{{ group.key }}"
+                  data-label="{{ group.label }}"
+                  data-count="{{ group.events | length }}">Publish {{ group.label }}</button>
+        </span>
+      </div>
+      <ul class="event-cards">
+        {% for ev in group.events %}
+        <li class="event-card is-draft">
+          <div class="event-card-head">
+            <span class="event-card-name">{{ ev.name }}</span>
+            <span class="badge-group">
+              <span class="spots-badge">{{ ev.total_slots }} volunteer spots</span>
+              {% if ev.lead_slots > 0 %}<span class="spots-badge is-lead">{{ ev.lead_slots }} lead spots</span>{% endif %}
+              {% if ev.waitlist_slots > 0 %}<span class="spots-badge is-lead">{{ ev.waitlist_slots }} waitlist spots</span>{% endif %}
+            </span>
+          </div>
+          <p class="event-card-meta">{{ ev.pretty_date }}{% if ev.pretty_time %} · {{ ev.pretty_time }}{% endif %}{% if ev.location %} · {{ ev.location }}{% endif %}</p>
+          {% if ev.description %}<p class="event-card-desc">{{ ev.description }}</p>{% endif %}
+          <div class="event-card-actions">
+            <button type="button" class="verify-cancel edit-btn"
+                    data-event-id="{{ ev.id }}"
+                    data-name="{{ ev.name }}"
+                    data-date="{{ ev.date }}"
+                    data-start-time="{{ ev.start_time }}"
+                    data-end-time="{{ ev.end_time }}"
+                    data-description="{{ ev.description }}"
+                    data-location="{{ ev.location }}"
+                    data-total-slots="{{ ev.total_slots }}"
+                    data-lead-slots="{{ ev.lead_slots }}"
+                    data-waitlist-slots="{{ ev.waitlist_slots }}">Edit</button>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+      <div class="delete-confirm publish-confirm" id="publish-confirm-{{ group.key }}" hidden>
+        <p class="delete-confirm-text">Publish {{ group.events | length }} event{{ '' if group.events | length == 1 else 's' }} for {{ group.label }}? Volunteers will see them right away, and publishing can't be undone.</p>
+        <div class="verify-actions">
+          <button type="button" class="verify-cancel publish-no" data-month="{{ group.key }}">Not yet</button>
+          <button type="button" class="verify-btn publish-yes" data-month="{{ group.key }}">Yes, publish</button>
+        </div>
+      </div>
+    </section>
+    {% endfor %}
+    {% else %}
+    <div class="dash-empty">
+      <h2>No drafts yet</h2>
+      <p>Use <strong>Add event</strong> to start planning a month. Nothing you add here is visible to
+        volunteers until you publish it.</p>
+    </div>
+    {% endif %}
+
+    {% if published_months %}
+    <section class="release-published">
+      <h2 class="month-heading">Already published</h2>
+      <ul class="release-published-list">
+        {% for m in published_months %}
+        <li class="roster-row">
+          <span>{{ m.label }}</span>
+          <span class="release-count">{{ m.count }} event{{ '' if m.count == 1 else 's' }} live</span>
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+  </main>
+
+  {% set draft_mode = true %}
+  {% include "_event_dialog.html" %}
+
+  <script>
+    const pageError = document.getElementById("page-error");
+
+    document.querySelectorAll(".publish-btn").forEach((btn) => {
+      const panel = document.getElementById(`publish-confirm-${btn.dataset.month}`);
+      btn.addEventListener("click", () => {
+        panel.hidden = false;
+        btn.disabled = true;
+      });
+    });
+    document.querySelectorAll(".publish-no").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.getElementById(`publish-confirm-${btn.dataset.month}`).hidden = true;
+        document.querySelector(`.publish-btn[data-month="${btn.dataset.month}"]`).disabled = false;
+      });
+    });
+    document.querySelectorAll(".publish-yes").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        btn.disabled = true;
+        btn.textContent = "Publishing…";
+        const { ok, data } = await postJSON(`/releases/${btn.dataset.month}/publish`);
+        if (ok) { location.reload(); return; }
+        pageError.textContent = data.error || "Couldn't publish that month. Please try again.";
+        pageError.hidden = false;
+        window.scrollTo({ top: 0 });
+        btn.disabled = false;
+        btn.textContent = "Yes, publish";
+      });
+    });
+  </script>
+</body>
+</html>

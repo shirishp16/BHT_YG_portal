@@ -26,6 +26,10 @@ PROMOTION_WINDOW = timedelta(days=4)
 MAX_CONFIRMED_PER_MONTH = 1
 MAX_WAITLIST_PER_MONTH = 1
 
+# How far back the past-events page reaches. Older events keep their rows (and
+# their rosters) — they're only filtered out of the listing.
+PAST_EVENT_RETENTION = timedelta(days=90)
+
 
 class EventsError(Exception):
     """Base for expected event/signup failures; message is user-facing."""
@@ -72,6 +76,7 @@ def init_db() -> None:
                 reminder_sent_at TEXT NOT NULL DEFAULT '',
                 cancelled_at TEXT NOT NULL DEFAULT '',
                 cancel_reason TEXT NOT NULL DEFAULT '',
+                published_at TEXT NOT NULL DEFAULT '',
                 created_by TEXT NOT NULL,
                 created_at TEXT NOT NULL
             );
@@ -157,6 +162,14 @@ def init_db() -> None:
                 conn.execute(
                     f"ALTER TABLE events ADD COLUMN {column} TEXT NOT NULL DEFAULT ''"
                 )
+        if "published_at" not in event_cols:
+            conn.execute(
+                "ALTER TABLE events ADD COLUMN published_at TEXT NOT NULL DEFAULT ''"
+            )
+            # Backfill must stay INSIDE this guard: every event that predates
+            # monthly releases was already visible to everyone. Run outside it,
+            # this would publish live drafts on every boot.
+            conn.execute("UPDATE events SET published_at = created_at")
         signup_cols = {r["name"] for r in conn.execute("PRAGMA table_info(signups)")}
         if "role" not in signup_cols:
             conn.execute(
@@ -304,7 +317,8 @@ def events_in_promotion_window() -> list[dict]:
     today = datetime.now().strftime("%Y-%m-%d")
     with _connect() as conn:
         rows = conn.execute(
-            "SELECT * FROM events WHERE date >= ? AND cancelled_at = '' ORDER BY date ASC",
+            "SELECT * FROM events WHERE date >= ? AND cancelled_at = '' "
+            "AND published_at != '' ORDER BY date ASC",
             (today,),
         ).fetchall()
     return [
@@ -319,7 +333,7 @@ def events_needing_reminder() -> list[dict]:
     with _connect() as conn:
         rows = conn.execute(
             "SELECT * FROM events WHERE date >= ? AND reminder_sent_at = '' "
-            "AND cancelled_at = ''",
+            "AND cancelled_at = '' AND published_at != ''",
             (today,),
         ).fetchall()
     due = []
@@ -558,19 +572,67 @@ def _events_with_rosters(
 
 
 def list_upcoming(user_email: str) -> list[dict]:
-    """Upcoming events (today onward), each with grouped rosters and counts."""
+    """Published upcoming events (today onward), with rosters and counts."""
     today = datetime.now().strftime("%Y-%m-%d")
     return _events_with_rosters(
-        user_email, "date >= ?", (today,), "ORDER BY date ASC, name ASC"
+        user_email,
+        "date >= ? AND published_at != ''",
+        (today,),
+        "ORDER BY date ASC, name ASC",
     )
 
 
 def list_past(user_email: str) -> list[dict]:
-    """Past events (before today), most recent first, with grouped rosters."""
+    """Published past events back to the retention cutoff, most recent first.
+
+    Older events keep their rows — PAST_EVENT_RETENTION only trims the listing.
+    """
     today = datetime.now().strftime("%Y-%m-%d")
+    cutoff = (datetime.now() - PAST_EVENT_RETENTION).strftime("%Y-%m-%d")
     return _events_with_rosters(
-        user_email, "date < ?", (today,), "ORDER BY date DESC, name ASC"
+        user_email,
+        "date < ? AND date >= ? AND published_at != ''",
+        (today, cutoff),
+        "ORDER BY date DESC, name ASC",
     )
+
+
+def list_drafts(user_email: str) -> list[dict]:
+    """Unpublished events, oldest month first. Leads only — a draft is simply an
+    event with no published_at, and a 'monthly release' is all the drafts
+    sharing a YYYY-MM."""
+    return _events_with_rosters(
+        user_email, "published_at = ''", (), "ORDER BY date ASC, name ASC"
+    )
+
+
+def published_month_counts() -> list[dict]:
+    """[{month, label, count}] for published upcoming events, so the release
+    page can show what's already out."""
+    today = datetime.now().strftime("%Y-%m-%d")
+    with _connect() as conn:
+        rows = conn.execute(
+            "SELECT substr(date, 1, 7) AS month, COUNT(*) AS count FROM events "
+            "WHERE date >= ? AND published_at != '' "
+            "GROUP BY month ORDER BY month ASC",
+            (today,),
+        ).fetchall()
+    return [
+        {"month": r["month"], "label": month_label(r["month"]), "count": r["count"]}
+        for r in rows
+    ]
+
+
+def publish_month(month: str) -> int:
+    """Publish every draft dated in `month` (YYYY-MM). Returns how many went
+    live. The published_at = '' predicate makes a double-submit a no-op."""
+    with _connect() as conn:
+        cur = conn.execute(
+            "UPDATE events SET published_at = ? "
+            "WHERE substr(date, 1, 7) = ? AND published_at = ''",
+            (_now_iso(), month),
+        )
+        return cur.rowcount
 
 
 def get_event(event_id: int) -> dict | None:
@@ -590,17 +652,22 @@ def create_event(
     lead_slots: int,
     waitlist_slots: int,
     created_by: str,
+    published: bool = True,
 ) -> int:
+    """Create an event. published=False makes it a draft: leads see it on the
+    releases page, volunteers see nothing until the month is published."""
+    now = _now_iso()
     with _connect() as conn:
         cur = conn.execute(
             """
             INSERT INTO events (name, date, start_time, end_time, description,
                                 location, total_slots, lead_slots, waitlist_slots,
-                                created_by, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                published_at, created_by, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (name, date, start_time, end_time, description, location,
-             total_slots, lead_slots, waitlist_slots, created_by, _now_iso()),
+             total_slots, lead_slots, waitlist_slots,
+             now if published else "", created_by, now),
         )
         return cur.lastrowid
 
@@ -740,11 +807,16 @@ def add_signup(
         # both pass the slot check and oversell the last spot.
         conn.execute("BEGIN IMMEDIATE")
         event = conn.execute(
-            f"SELECT {pool_column} AS pool_size, cancelled_at, date FROM events WHERE id = ?",
+            f"SELECT {pool_column} AS pool_size, cancelled_at, published_at, date "
+            "FROM events WHERE id = ?",
             (event_id,),
         ).fetchone()
         if event is None:
             raise EventsError("Event not found.")
+        if not event["published_at"]:
+            # Drafts are never linked anywhere, but event ids are sequential and
+            # guessable, so the API has to say no too.
+            raise EventsError("This event hasn't been published yet.")
         if event["cancelled_at"]:
             raise EventsError("This event has been cancelled.")
         already = conn.execute(

@@ -219,6 +219,7 @@ async def dashboard(request: Request):
             "email": email,
             "display_name": request.session.get("name", ""),
             "account_type": account_type,
+            "is_lead": await _is_lead(email),
             "active_page": "dashboard",
         },
     )
@@ -425,6 +426,9 @@ class EventBody(BaseModel):
     waitlist_slots: int = Field(ge=0, le=1000)
     start_time: str = Field(default="", max_length=5)
     end_time: str = Field(default="", max_length=5)
+    # Set by the releases page: create this as an unpublished draft. Ignored on
+    # edit, which never changes publication state.
+    draft: bool = False
 
     @field_validator("date")
     @classmethod
@@ -544,6 +548,55 @@ async def past_events_page(request: Request):
     )
 
 
+@app.get("/releases")
+async def releases_page(request: Request):
+    email = _session_email(request)
+    if not email:
+        return RedirectResponse("/login")
+    account_type = await _account_type(email)
+    if account_type is None:
+        return RedirectResponse("/choose-account")
+    if not await run_in_threadpool(events.waiver_valid, email):
+        return RedirectResponse("/waiver")
+    if not await _is_lead(email):
+        return RedirectResponse("/events")
+    drafts = await run_in_threadpool(events.list_drafts, email)
+    _decorate_events(drafts, True)
+    published = await run_in_threadpool(events.published_month_counts)
+    return templates.TemplateResponse(
+        request,
+        "releases.html",
+        {
+            "draft_months": _group_by_month(drafts),
+            "draft_count": len(drafts),
+            "published_months": published,
+            "is_lead": True,
+            "is_admin": _is_admin(email),
+            "active_page": "releases",
+        },
+    )
+
+
+@app.post("/releases/{month}/publish")
+async def publish_release(request: Request, month: str):
+    email = _session_email(request)
+    if not email:
+        return JSONResponse({"error": "Not authenticated"}, status_code=401)
+    if not await _is_lead(email):
+        return JSONResponse({"error": "Only leads can publish events."}, status_code=403)
+    try:
+        datetime.strptime(month, "%Y-%m")
+    except ValueError:
+        return JSONResponse({"error": "Month must be YYYY-MM."}, status_code=400)
+    count = await run_in_threadpool(events.publish_month, month)
+    if count == 0:
+        return JSONResponse(
+            {"error": "There are no unpublished events left in that month."},
+            status_code=400,
+        )
+    return {"ok": True, "published": count}
+
+
 @app.post("/events")
 async def create_event(request: Request, body: EventBody):
     email = _session_email(request)
@@ -563,6 +616,7 @@ async def create_event(request: Request, body: EventBody):
         body.lead_slots,
         body.waitlist_slots,
         email.lower(),
+        not body.draft,
     )
     return {"ok": True, "event_id": event_id}
 

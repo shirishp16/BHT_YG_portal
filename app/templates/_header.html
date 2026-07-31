@@ -10,6 +10,9 @@
     <nav class="site-nav" aria-label="Main">
       <a href="/dashboard" {% if active_page == 'dashboard' %}class="is-active" aria-current="page"{% endif %}>Dashboard</a>
       <a href="/events" {% if active_page == 'events' %}class="is-active" aria-current="page"{% endif %}>Events</a>
+      {% if is_lead %}
+      <a href="/releases" {% if active_page == 'releases' %}class="is-active" aria-current="page"{% endif %}>Releases</a>
+      {% endif %}
     </nav>
     <div class="header-account">
       <a class="switch-type-link" href="/choose-account">Switch account type</a>

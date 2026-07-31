@@ -1,0 +1,223 @@
+{# Shared create/edit event dialog. Included by events.html and releases.html.
+   Expects: is_lead (gate), past (hides "Cancel event"), draft_mode (create as
+   an unpublished draft). Also defines postJSON, which the including page uses. #}
+{% if is_lead %}
+<dialog id="event-dialog" class="verify-dialog is-wide">
+  <form id="event-form">
+    <h2 class="verify-title" id="event-dialog-title">Create event</h2>
+    <label class="verify-label" for="ev-name">Event name
+      <input type="text" id="ev-name" required maxlength="200">
+    </label>
+    <label class="verify-label" for="ev-date">Date
+      <input type="date" id="ev-date" required>
+    </label>
+    <div class="slot-fields">
+      <label class="verify-label" for="ev-start-time">Start time
+        <input type="time" id="ev-start-time">
+      </label>
+      <label class="verify-label" for="ev-end-time">End time
+        <input type="time" id="ev-end-time">
+      </label>
+    </div>
+    <label class="verify-label" for="ev-location">Location
+      <input type="text" id="ev-location" maxlength="300">
+    </label>
+    <label class="verify-label" for="ev-description">Description
+      <textarea id="ev-description" rows="3" maxlength="2000"></textarea>
+    </label>
+    <div class="slot-fields">
+      <label class="verify-label" for="ev-slots">Volunteer spots
+        <input type="number" id="ev-slots" required min="1" max="10000">
+      </label>
+      <label class="verify-label" for="ev-lead-slots">Lead spots
+        <input type="number" id="ev-lead-slots" required min="0" max="1000">
+      </label>
+      <label class="verify-label" for="ev-waitlist-slots">Waitlist spots
+        <input type="number" id="ev-waitlist-slots" required min="0" max="1000" title="0 = no waitlist">
+      </label>
+    </div>
+    <p class="field-hint">Waitlist spots: 0 = no waitlist for this event.</p>
+    {% if draft_mode %}
+    <p class="field-hint" id="draft-hint">Saved as a draft — only leads can see it until you publish the month.</p>
+    {% endif %}
+    <p class="verify-status" id="event-status" role="status" hidden></p>
+    <div class="verify-actions">
+      <span class="verify-actions-left">
+        <button type="button" class="delete-btn" id="event-delete" hidden>Delete event</button>
+        <button type="button" class="delete-btn" id="event-cancel-event" hidden>Cancel event</button>
+      </span>
+      <button type="button" class="verify-cancel" id="event-cancel">Cancel</button>
+      <button type="submit" class="verify-btn" id="event-save">Save</button>
+    </div>
+    <div class="delete-confirm" id="delete-confirm" hidden>
+      <p class="delete-confirm-text">Delete this event? Everyone signed up will be removed too. This can't be undone.</p>
+      <div class="verify-actions">
+        <button type="button" class="verify-cancel" id="delete-no">Keep event</button>
+        <button type="button" class="delete-btn is-solid" id="delete-yes">Yes, delete it</button>
+      </div>
+    </div>
+    <div class="delete-confirm" id="cancel-confirm" hidden>
+      <p class="delete-confirm-text">Cancel this event? Everyone signed up (including the waitlist) will be emailed with the reason below.</p>
+      <label class="verify-label" for="cancel-reason">Reason
+        <textarea id="cancel-reason" rows="3" maxlength="1000" placeholder="Why is this event being cancelled? This goes in the email."></textarea>
+      </label>
+      <div class="verify-actions">
+        <button type="button" class="verify-cancel" id="cancel-no">Keep event</button>
+        <button type="button" class="delete-btn is-solid" id="cancel-yes" disabled>Send &amp; cancel event</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+{% endif %}
+
+<script>
+  async function postJSON(url, body) {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: body !== undefined ? { "Content-Type": "application/json" } : {},
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+    const data = await res.json().catch(() => ({}));
+    return { ok: res.ok, data };
+  }
+
+  {% if is_lead %}
+  const IS_PAST = {{ 'true' if past else 'false' }};
+  const DRAFT_MODE = {{ 'true' if draft_mode else 'false' }};
+  const dialog = document.getElementById("event-dialog");
+  const form = document.getElementById("event-form");
+  const title = document.getElementById("event-dialog-title");
+  const status = document.getElementById("event-status");
+  const saveBtn = document.getElementById("event-save");
+  const fields = {
+    name: document.getElementById("ev-name"),
+    date: document.getElementById("ev-date"),
+    startTime: document.getElementById("ev-start-time"),
+    endTime: document.getElementById("ev-end-time"),
+    location: document.getElementById("ev-location"),
+    description: document.getElementById("ev-description"),
+    slots: document.getElementById("ev-slots"),
+    leadSlots: document.getElementById("ev-lead-slots"),
+    waitlistSlots: document.getElementById("ev-waitlist-slots"),
+  };
+  let editingId = null;
+  const deleteBtn = document.getElementById("event-delete");
+  const deleteConfirm = document.getElementById("delete-confirm");
+  const cancelEventBtn = document.getElementById("event-cancel-event");
+  const cancelConfirm = document.getElementById("cancel-confirm");
+  const cancelReason = document.getElementById("cancel-reason");
+  const cancelYes = document.getElementById("cancel-yes");
+  const draftHint = document.getElementById("draft-hint");
+
+  function openDialog(mode, data) {
+    const alreadyCancelled = mode === "edit" && !!data.cancelled;
+    deleteBtn.hidden = mode !== "edit";
+    deleteConfirm.hidden = true;
+    deleteBtn.disabled = false;
+    // Drafts have no signups, so there's nobody to notify — delete, don't cancel.
+    cancelEventBtn.hidden = IS_PAST || DRAFT_MODE || mode !== "edit" || alreadyCancelled;
+    cancelEventBtn.disabled = false;
+    cancelConfirm.hidden = true;
+    cancelReason.value = "";
+    cancelYes.disabled = true;
+    editingId = mode === "edit" ? data.eventId : null;
+    if (draftHint) draftHint.hidden = mode === "edit";
+    title.textContent = mode === "edit"
+      ? "Edit event"
+      : (DRAFT_MODE ? "New draft event" : "Create event");
+    fields.name.value = data?.name || "";
+    fields.date.value = data?.date || "";
+    fields.startTime.value = data?.startTime || "";
+    fields.endTime.value = data?.endTime || "";
+    fields.location.value = data?.location || "";
+    fields.description.value = data?.description || "";
+    fields.slots.value = data?.totalSlots || "";
+    fields.leadSlots.value = data?.leadSlots ?? "1";
+    fields.waitlistSlots.value = data?.waitlistSlots ?? "0";
+    status.hidden = true;
+    saveBtn.disabled = false;
+    saveBtn.textContent = "Save";
+    dialog.showModal();
+  }
+
+  document.getElementById("create-open")?.addEventListener("click", () => openDialog("create"));
+  document.querySelectorAll(".edit-btn").forEach((btn) => {
+    btn.addEventListener("click", () => openDialog("edit", btn.dataset));
+  });
+  document.getElementById("event-cancel").addEventListener("click", () => dialog.close());
+
+  deleteBtn.addEventListener("click", () => {
+    deleteConfirm.hidden = false;
+    deleteBtn.disabled = true;
+  });
+  document.getElementById("delete-no").addEventListener("click", () => {
+    deleteConfirm.hidden = true;
+    deleteBtn.disabled = false;
+  });
+  document.getElementById("delete-yes").addEventListener("click", async () => {
+    const yesBtn = document.getElementById("delete-yes");
+    yesBtn.disabled = true;
+    yesBtn.textContent = "Deleting…";
+    const { ok, data } = await postJSON(`/events/${editingId}/delete`);
+    if (ok) { location.reload(); return; }
+    status.textContent = data.error || "Couldn't delete the event. Please try again.";
+    status.className = "verify-status is-error";
+    status.hidden = false;
+    yesBtn.disabled = false;
+    yesBtn.textContent = "Yes, delete it";
+  });
+
+  cancelEventBtn.addEventListener("click", () => {
+    cancelConfirm.hidden = false;
+    cancelEventBtn.disabled = true;
+    deleteBtn.disabled = true;
+    cancelReason.focus();
+  });
+  document.getElementById("cancel-no").addEventListener("click", () => {
+    cancelConfirm.hidden = true;
+    cancelEventBtn.disabled = false;
+    deleteBtn.disabled = false;
+  });
+  cancelReason.addEventListener("input", () => {
+    cancelYes.disabled = cancelReason.value.trim().length === 0;
+  });
+  cancelYes.addEventListener("click", async () => {
+    const reason = cancelReason.value.trim();
+    if (!reason) return;
+    cancelYes.disabled = true;
+    cancelYes.textContent = "Cancelling…";
+    const { ok, data } = await postJSON(`/events/${editingId}/cancel`, { reason });
+    if (ok) { location.reload(); return; }
+    status.textContent = data.error || "Couldn't cancel the event. Please try again.";
+    status.className = "verify-status is-error";
+    status.hidden = false;
+    cancelYes.disabled = false;
+    cancelYes.textContent = "Send & cancel event";
+  });
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    saveBtn.disabled = true;
+    saveBtn.textContent = "Saving…";
+    const url = editingId ? `/events/${editingId}/edit` : "/events";
+    const { ok, data } = await postJSON(url, {
+      name: fields.name.value.trim(),
+      date: fields.date.value,
+      start_time: fields.startTime.value,
+      end_time: fields.endTime.value,
+      location: fields.location.value.trim(),
+      description: fields.description.value.trim(),
+      total_slots: parseInt(fields.slots.value, 10),
+      lead_slots: parseInt(fields.leadSlots.value, 10),
+      waitlist_slots: parseInt(fields.waitlistSlots.value, 10),
+      draft: DRAFT_MODE,
+    });
+    if (ok) { location.reload(); return; }
+    status.textContent = data.error || "Couldn't save the event. Please try again.";
+    status.className = "verify-status is-error";
+    status.hidden = false;
+    saveBtn.disabled = false;
+    saveBtn.textContent = "Save";
+  });
+  {% endif %}
+</script>
