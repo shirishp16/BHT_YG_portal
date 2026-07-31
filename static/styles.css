@@ -356,20 +356,20 @@ body {
 
 .limit-note {
   margin-top: 0.75rem;
-  font-size: 0.9rem;
+  font-size: 1rem;
   color: var(--ink-soft);
   font-style: italic;
 }
 
-.event-month { margin-top: 1.75rem; }
-.event-month:first-of-type { margin-top: 1.25rem; }
+.event-month { margin-top: 2.5rem; }
+.event-month:first-of-type { margin-top: 1.75rem; }
 
 .month-heading {
   display: flex;
   align-items: center;
   gap: 0.9rem;
   font-family: "Fraunces", Georgia, serif;
-  font-size: 1.15rem;
+  font-size: 1.55rem;
   font-weight: 600;
   color: var(--red);
 }
@@ -377,7 +377,7 @@ body {
 .month-heading::after {
   content: "";
   flex: 1;
-  height: 1px;
+  height: 2px;
   background: var(--hairline);
 }
 
@@ -385,8 +385,8 @@ body {
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 1.1rem;
-  margin-top: 0.9rem;
+  gap: 1.25rem;
+  margin-top: 1.1rem;
 }
 
 /* Releases: month heading with its publish button on the right. */
@@ -398,7 +398,7 @@ body {
   flex-wrap: wrap;
 }
 
-.release-month-head .month-heading { flex: 1; min-width: 12rem; }
+.release-month-head .month-heading { flex: 1; min-width: 14rem; }
 
 .release-month-actions {
   display: flex;
@@ -408,10 +408,10 @@ body {
 }
 
 .draft-badge {
-  padding: 0.25rem 0.7rem;
+  padding: 0.3rem 0.75rem;
   border: 1.5px dashed var(--gold);
   border-radius: 999px;
-  font-size: 0.78rem;
+  font-size: 0.88rem;
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -438,14 +438,14 @@ body {
   background: var(--card);
 }
 
-.release-count { font-size: 0.9rem; color: var(--ink-soft); }
+.release-count { font-size: 1rem; color: var(--ink-soft); }
 
 .event-card {
   background: var(--card);
   border: 1px solid var(--hairline);
   border-left: 5px solid var(--red);
   border-radius: 12px;
-  padding: 1.25rem 1.4rem;
+  padding: 1.4rem 1.6rem;
   box-shadow: 0 10px 28px -20px rgba(124, 30, 14, 0.4);
 }
 
@@ -460,7 +460,7 @@ body {
 .event-card-name {
   font-family: "Fraunces", Georgia, serif;
   font-weight: 600;
-  font-size: 1.25rem;
+  font-size: 1.45rem;
   color: var(--ink);
   text-decoration: none;
 }
@@ -468,12 +468,13 @@ body {
 .event-card-name:hover { color: var(--red); }
 
 .spots-badge {
-  padding: 0.3rem 0.8rem;
+  padding: 0.4rem 0.95rem;
   border-radius: 999px;
   background: var(--marigold);
   color: var(--red-deep);
-  font-size: 0.8rem;
+  font-size: 0.95rem;
   font-weight: 700;
+  letter-spacing: 0.01em;
   white-space: nowrap;
 }
 
@@ -483,20 +484,20 @@ body {
 }
 
 .event-card-meta {
-  margin-top: 0.3rem;
-  font-size: 0.9rem;
+  margin-top: 0.35rem;
+  font-size: 1.05rem;
   color: var(--ink-soft);
 }
 
 .event-card-desc {
   margin-top: 0.6rem;
-  font-size: 0.95rem;
+  font-size: 1.05rem;
   line-height: 1.55;
 }
 
 .badge-group {
   display: flex;
-  gap: 0.5rem;
+  gap: 0.6rem;
   flex-wrap: wrap;
 }
 
@@ -514,19 +515,19 @@ body {
 .roster {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 0.5rem 2rem;
-  margin-top: 1rem;
+  gap: 0.6rem 2rem;
+  margin-top: 1.15rem;
   padding-top: 0.9rem;
   border-top: 1px solid var(--hairline);
 }
 
 .roster-heading {
-  font-size: 0.78rem;
+  font-size: 0.92rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   font-weight: 700;
   color: var(--red);
-  margin-bottom: 0.35rem;
+  margin-bottom: 0.45rem;
 }
 
 .roster-list { list-style: none; }
@@ -537,11 +538,11 @@ body {
   justify-content: space-between;
   gap: 0.75rem;
   padding: 0.35rem 0;
-  font-size: 0.95rem;
+  font-size: 1.05rem;
 }
 
 .roster-empty {
-  font-size: 0.9rem;
+  font-size: 1rem;
   color: var(--ink-soft);
   font-style: italic;
 }
@@ -824,13 +825,13 @@ body {
 }
 
 .promote-btn {
-  padding: 0.35rem 0.9rem;
+  padding: 0.4rem 0.95rem;
   border: 1.5px solid #3c6e21;
   border-radius: 999px;
   background: transparent;
   color: #3c6e21;
   font-family: inherit;
-  font-size: 0.8rem;
+  font-size: 0.9rem;
   font-weight: 700;
   cursor: pointer;
   transition: background-color 0.15s ease, color 0.15s ease;
@@ -854,14 +855,14 @@ body {
 
 .event-card-actions .verify-btn,
 .event-card-actions .verify-cancel {
-  padding: 0.55rem 1.3rem;
-  font-size: 0.9rem;
+  padding: 0.6rem 1.4rem;
+  font-size: 1rem;
 }
 
 .signed-up-note {
   color: #3c6e21;
   font-weight: 700;
-  font-size: 0.95rem;
+  font-size: 1.05rem;
 }
 
 .detail-link {
@@ -876,11 +877,11 @@ body {
 .gcal-link {
   color: var(--red);
   font-weight: 700;
-  font-size: 0.9rem;
+  font-size: 1rem;
   text-decoration: none;
   border: 1.5px solid var(--gold);
   border-radius: 999px;
-  padding: 0.4rem 1rem;
+  padding: 0.45rem 1.1rem;
   transition: background-color 0.15s ease;
 }
 
@@ -901,7 +902,7 @@ body {
 }
 
 .cutoff-note {
-  font-size: 0.9rem;
+  font-size: 1rem;
   color: var(--ink-soft);
   font-style: italic;
 }
@@ -920,13 +921,13 @@ body {
 .signup-name { font-weight: 700; }
 
 .remove-btn {
-  padding: 0.35rem 0.9rem;
+  padding: 0.4rem 0.95rem;
   border: 1.5px solid var(--red);
   border-radius: 999px;
   background: transparent;
   color: var(--red);
   font-family: inherit;
-  font-size: 0.8rem;
+  font-size: 0.9rem;
   font-weight: 700;
   cursor: pointer;
   transition: background-color 0.15s ease, color 0.15s ease;
@@ -1167,7 +1168,12 @@ body {
     margin: 0.5rem 0 0;
   }
   .page-title { font-size: 1.4rem; }
-  .month-heading { font-size: 1.05rem; }
+  .month-heading { font-size: 1.3rem; }
+  /* Still bigger than before, but full-size type pushes the event name onto its
+     own line on nearly every card at this width. */
+  .spots-badge { font-size: 0.88rem; padding: 0.35rem 0.8rem; }
+  .event-card-name { font-size: 1.3rem; }
+  .event-card { padding: 1.2rem 1.1rem; }
   .roster { grid-template-columns: 1fr; }
   .waiver-card { padding: 2rem 1.25rem 1.75rem; }
   .waiver-text { max-height: 18rem; padding: 1rem; }
