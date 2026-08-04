@@ -159,6 +159,12 @@ body {
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--marigold);
+  /* Same truncation as .dash-temple: between 481px and ~620px the header row
+     can't wrap, so flex squeezes the brand column. Two tracked uppercase words
+     splitting across lines reads as broken; an ellipsis doesn't. */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .logout-btn {
